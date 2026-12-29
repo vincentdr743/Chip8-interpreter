@@ -50,11 +50,22 @@ class Chip8{
     uint8_t stack_pointer; //just an index into the stack array
     uint8_t delay_timer; //if this timer is 0 it will stay 0, if it is loaded with a value then it will decrement at a rate of 60Hz (or the clock period)
     uint8_t sound_timer; //I am guessing that this dictates when sounds will be played (like for music and shyte)
-    std::array<uint8_t, 16> keypad;
+    std::array<uint8_t, 16> keypad; //this is an array of the 16 keys for a chip8, a key is either on or off so a key is pressed if the corresponding index 
+                                    //in the array is not empty
     std::array<uint32_t, 64 * 32> video; //this dictates whether or not a pixel should be on or off
     uint16_t opcode; 
     std::default_random_engine randGen;
     std::uniform_int_distribution<uint8_t> randByte;
+
+    using opcode_function = void(Chip8::*)();
+    //function pointer table
+    std::array<opcode_function, 0xF + 1> function_table; //15 different starting numbers 0 - F for any opcode
+    std::array<opcode_function, 0xE + 1> table0; 
+    std::array<opcode_function, 0xE + 1> table8;
+    std::array<opcode_function, 0xE + 1> tableE;
+    std::array<opcode_function, 0x65 + 1> tableF;
+
+    void setUpFunctionTable();
 
     public:
 
@@ -107,4 +118,51 @@ class Chip8{
     void op_Cxkk(void); //RND (set Vx = kk & randByte) instruction
 
     void op_Dxyn(void); //DRW instruction (Display n-byte sprite starting at memory location I at (Vx, Vy), set VF = collision)
+
+    void op_Ex9E(void); //SKP (if the key value of Vx is pressed skip instruction) instruction
+
+    void op_ExA1(void); //SKNP (if the key value of Vx is not pressed skip instruction) instruction
+
+    void op_Fx07(void); //LD (Vx = delay timer) instruction
+
+    void op_Fx0A(void); //LD (Wait for a key press then set Vx = key_pressed) instruction
+
+    void op_Fx15(void); //LD (Delay timer = Vx) instruction
+
+    void op_Fx18(void); //LD (Sound timer = Vx) instruction
+
+    void op_Fx1E(void); //ADD (I = I + Vx) instruction
+
+    void op_Fx29(void); //LD (I = Location of sprite for digit Vx) instruction
+
+    void op_Fx33(void); //LD (Store BCD representation of Vx in memory locations I, I+1, and I+2.) instruction
+
+    void op_Fx55(void); //LD (Store registers V0 - Vx in memory starting at location I) instruction
+
+    void op_Fx65(void); //LD (Read registers V0 - Vx from memory starting at location I) instruction
+
+    void op_NULL(void){}
+
+    void Table0()
+    {
+        ((*this).*(table0[opcode & 0x000Fu]))(); //this function envokes the function stored in table0 at the index of whatever the last nibble of the opcode is
+    }
+
+    void Table8()
+    {
+        ((*this).*(table8[opcode & 0x000Fu]))();
+    }
+
+    void TableE()
+    {
+        ((*this).*(table8[opcode & 0x000Fu]))();
+    }
+
+    void TableF()
+    {
+        ((*this).*(table8[opcode & 0x00FFu]))();
+    }
+
+    void Cycle();
+    
 };

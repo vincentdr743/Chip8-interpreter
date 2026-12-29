@@ -1,6 +1,58 @@
 #include "Chip8.h"
 
-Chip8::Chip8():randGen(std::chrono::system_clock::now().time_since_epoch().count())
+void Chip8::setUpFunctionTable()
+{
+    function_table[0x0] = &Chip8::Table0;
+    function_table[0x1] = &Chip8::op_1nnn;
+    function_table[0x2] = &Chip8::op_2nnn;
+    function_table[0x3] = &Chip8::op_3xkk;
+    function_table[0x4] = &Chip8::op_4xkk;
+    function_table[0x5] = &Chip8::op_5xy0;
+    function_table[0x6] = &Chip8::op_6xkk;
+    function_table[0x7] = &Chip8::op_7xkk;
+    function_table[0x8] = &Chip8::Table8;
+    function_table[0x9] = &Chip8::op_9xy0;
+    function_table[0xA] = &Chip8::op_Annn;
+    function_table[0xB] = &Chip8::op_Bnnn;
+    function_table[0xC] = &Chip8::op_Cxkk;
+    function_table[0xE] = &Chip8::TableE;
+    function_table[0xD] = &Chip8::op_Dxyn;
+    function_table[0xF] = &Chip8::TableF;
+
+    //not every slot in these tables will be used
+    table0.fill(&Chip8::op_NULL); 
+    table8.fill(&Chip8::op_NULL);
+    tableE.fill(&Chip8::op_NULL);
+    tableF.fill(&Chip8::op_NULL);
+
+    table0[0x0] = &Chip8::op_00E0;
+    table0[0xE] = &Chip8::op_00EE;
+
+    table8[0x0] = &Chip8::op_8xy0;
+    table8[0x1] = &Chip8::op_8xy1;
+    table8[0x2] = &Chip8::op_8xy2;
+    table8[0x3] = &Chip8::op_8xy3;
+    table8[0x4] = &Chip8::op_8xy4;
+    table8[0x5] = &Chip8::op_8xy5;
+    table8[0x6] = &Chip8::op_8xy6;
+    table8[0x7] = &Chip8::op_8xy7;
+    table8[0xE] = &Chip8::op_8xyE;
+
+    tableE[0x1] = &Chip8::op_ExA1;
+	tableE[0xE] = &Chip8::op_Ex9E;
+
+    tableF[0x07] = &Chip8::op_Fx07;
+	tableF[0x0A] = &Chip8::op_Fx0A;
+	tableF[0x15] = &Chip8::op_Fx15;
+	tableF[0x18] = &Chip8::op_Fx18;
+	tableF[0x1E] = &Chip8::op_Fx1E;
+	tableF[0x29] = &Chip8::op_Fx29;
+	tableF[0x33] = &Chip8::op_Fx33;
+	tableF[0x55] = &Chip8::op_Fx55;
+	tableF[0x65] = &Chip8::op_Fx65;
+}
+
+Chip8::Chip8() : randGen(std::chrono::system_clock::now().time_since_epoch().count())
 {
     
     program_counter = START_ADDRESS;
@@ -8,10 +60,12 @@ Chip8::Chip8():randGen(std::chrono::system_clock::now().time_since_epoch().count
     sound_timer = 0;
     stack_pointer = 0;
     randByte = std::uniform_int_distribution<uint8_t>(0, 255U);
+    keypad.fill(0);
     for(long i = 0x050; i < 0x0A0; i++) //the font is stored in memory starting at 0x050 and ending at 0x0A0
     {
         memory[i] = font[i - 0x050];
     }
+    setUpFunctionTable();  
 }
 
 bool Chip8::LoadRom(const std::string &fileName)
@@ -276,7 +330,7 @@ void Chip8::op_Dxyn(void)
             uint32_t* screenPixel = &video[(yPos + row) * VIDEO_WIDTH + (xPos + col)];
             //Each uint32_t element within in the video array represents a single pixel that will be displayed to the screen it will either be on or off
             //This function will basically edit a block of pixels, this block will start at row Vy and col Vx
-            //so if we have a 3 byte spriteByte will be 3 different values of an 8 bit binary number (i.e. 0010 0000) for each loop
+            //so if we have a 3 byte sprite spriteByte will be 3 different values of an 8 bit binary number (i.e. 0010 0000) for each loop
             //then we will check that 8 bit number bit by bit, if a bit is one we will set the corresponding pixel to 1 (or 0 if it already == 1)
             
             if(spritePixel) //the sprite pixel is on
@@ -289,5 +343,122 @@ void Chip8::op_Dxyn(void)
             }
         }
        
+    }
+}
+
+void Chip8::op_Ex9E(void)
+{
+    uint8_t Vx = (opcode & 0x0F00u) >> 8u;
+    if(keypad[registers[Vx]]) //the key is pressed (it can either be on or off) so if the corresponding array element is not empty then it is pressed
+    {
+        program_counter += 2;
+    }
+}
+
+void Chip8::op_ExA1(void)
+{
+    uint8_t Vx = (opcode & 0x0F00u) >> 8u;
+    if(!keypad[registers[Vx]])
+    {
+        program_counter += 2;
+    }
+}
+
+void Chip8::op_Fx07(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    registers[Vx] = delay_timer;
+}
+
+void Chip8::op_Fx0A(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    for(uint8_t i = 0; i < 16; ++i)
+    {
+        if(keypad[i])
+        {
+            registers[Vx] = i;
+            return;
+        }
+    }
+    program_counter -= 2;
+}
+
+void Chip8::op_Fx15(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    delay_timer = registers[Vx];
+}
+
+void Chip8::op_Fx18(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    sound_timer = registers[Vx];
+}
+
+void Chip8::op_Fx1E(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    index_register += registers[Vx];
+}
+
+void Chip8::op_Fx29(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    uint8_t spriteByte = 0x50 + (registers[Vx] * 5);
+    index_register = spriteByte;
+}
+
+void Chip8::op_Fx33(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    uint8_t value = registers[Vx];
+    for(uint8_t i = 2; i >= 0; --i)
+    {
+        memory[index_register + i] = value % 10;
+        value /= 10;
+    }
+}
+
+void Chip8::op_Fx55(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    for(uint8_t i = 0; i <= Vx; ++i)
+    {
+        memory[index_register + i] = registers[i];
+    }
+}
+
+void Chip8::op_Fx65(void)
+{
+    uint8_t Vx = (opcode & 0x0F00) >> 8u;
+    for(uint8_t i = 0; i <= Vx; ++i)
+    {
+        registers[i] = memory[index_register + i];
+    }
+}
+
+void Chip8::Cycle()
+{
+    //as each element in the memory is 8 bit's and the instruction width is 16 bits we need the element at index program counter and program counter + 1;
+    uint8_t highByte = memory[program_counter]; 
+    uint8_t lowByte = memory[program_counter + 1];
+
+    opcode = (static_cast<uint16_t>(highByte) << 8u) | lowByte; //We can't just add the two bytes together, we would be adding 0xHB + 0xLB when actually we 
+                                                                //want 0xHBLB so we need to make the high byte a 16 bit num and then left shift by 8
+                                                                //then we bitwise or with the low byte so the lower two nibbles are the low byte
+                                                                //and the higher two nibbles are the high byte
+    program_counter += 2; //we have to do this first as the functions rely on the PC already being incremented
+
+    uint8_t funcIndex = (opcode & 0xF000) >> 12u;
+    ((*this).*(function_table[funcIndex]))();
+
+    if(sound_timer > 0)
+    {
+        --sound_timer;
+    }
+    if(delay_timer > 0)
+    {
+        --delay_timer;
     }
 }
