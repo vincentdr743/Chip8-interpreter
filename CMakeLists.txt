@@ -14,6 +14,7 @@ find_package(SDL2 REQUIRED)
 # (Whenever you add a new .cpp file, list it here)
 add_executable(${PROJECT_NAME}
     src/main.cpp
+    src/Chip8.cpp
 )
 
 # 4. Point to your local header folder
