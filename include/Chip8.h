@@ -42,6 +42,10 @@ class Chip8{
 
     private:
 
+    void setUpFunctionTable();
+
+    public:
+
     std::array<uint8_t, 4096> memory;
     std::array<uint8_t, NUM_REGS> registers; //16 8-bit regiters from V0-VF (VF is a flag reg (like the zero flag))
     uint16_t index_register;
@@ -64,10 +68,6 @@ class Chip8{
     std::array<opcode_function, 0xE + 1> table8;
     std::array<opcode_function, 0xE + 1> tableE;
     std::array<opcode_function, 0x65 + 1> tableF;
-
-    void setUpFunctionTable();
-
-    public:
 
     Chip8();
 
@@ -155,12 +155,12 @@ class Chip8{
 
     void TableE()
     {
-        ((*this).*(table8[opcode & 0x000Fu]))();
+        ((*this).*(tableE[opcode & 0x000Fu]))();
     }
 
     void TableF()
     {
-        ((*this).*(table8[opcode & 0x00FFu]))();
+        ((*this).*(tableF[opcode & 0x00FFu]))();
     }
 
     void Cycle();

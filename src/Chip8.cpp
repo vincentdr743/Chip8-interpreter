@@ -61,6 +61,7 @@ Chip8::Chip8() : randGen(std::chrono::system_clock::now().time_since_epoch().cou
     stack_pointer = 0;
     randByte = std::uniform_int_distribution<uint8_t>(0, 255U);
     keypad.fill(0);
+    video.fill(0);
     for(long i = 0x050; i < 0x0A0; i++) //the font is stored in memory starting at 0x050 and ending at 0x0A0
     {
         memory[i] = font[i - 0x050];
@@ -291,13 +292,13 @@ void Chip8::op_9xy0(void)
 
 void Chip8::op_Annn(void)
 {
-    uint8_t address = opcode & 0x0FFFu;
+    uint16_t address = opcode & 0x0FFFu;
     index_register = address;
 }
 
 void Chip8::op_Bnnn(void)
 {
-    uint8_t address = opcode & 0x0FFFu;
+    uint16_t address = opcode & 0x0FFFu;
 
     program_counter = address + registers[0x0];
 }
@@ -327,7 +328,7 @@ void Chip8::op_Dxyn(void)
         for(unsigned int col = 0; col < 8; ++col)
         {
             uint8_t spritePixel = spriteByte & (0x80 >> col);
-            uint32_t* screenPixel = &video[(yPos + row) * VIDEO_WIDTH + (xPos + col)];
+            uint32_t* screenPixel = &video[((yPos + row) % VIDEO_HEIGHT) * VIDEO_WIDTH + ((xPos + col) % VIDEO_WIDTH)];
             //Each uint32_t element within in the video array represents a single pixel that will be displayed to the screen it will either be on or off
             //This function will basically edit a block of pixels, this block will start at row Vy and col Vx
             //so if we have a 3 byte sprite spriteByte will be 3 different values of an 8 bit binary number (i.e. 0010 0000) for each loop
@@ -413,7 +414,7 @@ void Chip8::op_Fx33(void)
 {
     uint8_t Vx = (opcode & 0x0F00) >> 8u;
     uint8_t value = registers[Vx];
-    for(uint8_t i = 2; i >= 0; --i)
+    for(int i = 2; i <= 0; --i)
     {
         memory[index_register + i] = value % 10;
         value /= 10;
